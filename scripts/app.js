@@ -75,6 +75,9 @@ const exportSheets = document.getElementById("exportSheets");
 const exportStatus = document.getElementById("exportStatus");
 const printMeta = document.getElementById("printMeta");
 const analyticsContent = document.getElementById("analyticsContent");
+const analyticsParams = document.getElementById("analyticsParams");
+const printTrend = document.getElementById("printTrend");
+const printDetails = document.getElementById("printDetails");
 const analyticsStats = document.getElementById("analyticsStats");
 const analyticsCharts = document.getElementById("analyticsCharts");
 const statAttempts = document.getElementById("statAttempts");
@@ -850,10 +853,14 @@ function renderResults(testId, testsMap) {
   distributionSvg.replaceChildren();
   distributionLegend.replaceChildren();
   trendChart.replaceChildren();
+  printTrend.replaceChildren();
+  printDetails.replaceChildren();
+  analyticsParams.replaceChildren();
 
   analyticsContent.hidden = !hasAttempts;
   resultsEmpty.hidden = hasAttempts;
   analyticsStats.hidden = !hasAttempts;
+  analyticsParams.hidden = !hasAttempts;
   resultsCard.hidden = !hasAttempts;
 
   if (hasAttempts) {
@@ -888,10 +895,13 @@ function renderResults(testId, testsMap) {
     studentsSummary.textContent = `Студентов: ${students.length} · прохождений: ${attempts.length}`;
     attemptsSummary.textContent = `Всего: ${attempts.length} · с оценкой: ${graded.length}`;
 
+    state.analyticsReport = buildAnalyticsReport(test, attempts);
+    renderAnalyticsParams(state.analyticsReport);
     renderStudentTable(students);
     renderDistribution(graded);
     renderTrendChart(graded, average);
-    state.analyticsReport = buildAnalyticsReport(test, attempts);
+    renderPrintTrend(state.analyticsReport);
+    renderPrintDetails(state.analyticsReport);
     printMeta.textContent =
       `Отчёт сформирован: ${formatDate(state.analyticsReport.generatedAt)}` +
       ` · Прохождений: ${attempts.length}` +
@@ -906,39 +916,25 @@ function renderResults(testId, testsMap) {
     distributionEmpty.hidden = true;
   }
 
-  const textQuestions = test.questions
-    .map((question, index) => ({ question, index }))
-    .filter((item) => item.question.type === "text");
-  const hasTextQuestions = textQuestions.length > 0;
-  resultsAnswersHead.hidden = !hasTextQuestions;
-
-  attempts.forEach((attempt) => {
+  (state.analyticsReport ? state.analyticsReport.attempts : []).forEach((attempt) => {
     const row = document.createElement("tr");
 
     const nameCell = document.createElement("td");
-    nameCell.textContent = displayStudentName(attempt.name);
+    nameCell.textContent = attempt.name;
 
     const scoreCell = document.createElement("td");
-    const ratio = attemptRatio(attempt);
     appendScoreCell(
       scoreCell,
-      attemptScoreText(attempt),
-      ratio === null ? "" : formatPercent(ratio)
+      attempt.scoreText,
+      attempt.ratio === null ? "" : attempt.percentText
     );
 
-    const dateCell = document.createElement("td");
-    dateCell.textContent = formatDate(attempt.date);
+    const answersCell = buildAttemptAnswersCell(attempt.answers);
 
-    if (hasTextQuestions) {
-      row.append(
-        nameCell,
-        scoreCell,
-        buildTextAnswersCell(textQuestions, attempt),
-        dateCell
-      );
-    } else {
-      row.append(nameCell, scoreCell, dateCell);
-    }
+    const dateCell = document.createElement("td");
+    dateCell.textContent = attempt.dateText;
+
+    row.append(nameCell, scoreCell, answersCell, dateCell);
     resultsBody.append(row);
   });
 
@@ -1339,38 +1335,197 @@ function renderTrendChart(graded, average) {
   trendChart.append(svg);
 }
 
-function buildTextAnswersCell(textQuestions, attempt) {
-  const cell = document.createElement("td");
-  cell.className = "results__answers";
-  const saved = Array.isArray(attempt.textAnswers) ? attempt.textAnswers : [];
-
-  textQuestions.forEach(({ question, index }) => {
-    const found = saved.find((item) => item && item.index === index);
-    const questionText =
-      found && typeof found.question === "string" && found.question.trim()
-        ? found.question
-        : question.text;
-    const answer =
-      found && typeof found.answer === "string" && found.answer.trim()
-        ? found.answer
-        : "—";
-
+function appendAnswerLines(container, answers) {
+  (Array.isArray(answers) ? answers : []).forEach((answer) => {
     const line = document.createElement("div");
     line.className = "results__answer";
+    if (answer.correct === true) line.classList.add("results__answer--correct");
+    else if (answer.correct === false) line.classList.add("results__answer--wrong");
 
     const questionPart = document.createElement("span");
     questionPart.className = "results__answer-question";
-    questionPart.textContent = questionText + ": ";
+    questionPart.textContent = `${answer.number}. ${answer.question}: `;
 
     const answerPart = document.createElement("span");
     answerPart.className = "results__answer-value";
-    answerPart.textContent = answer;
+    answerPart.textContent = answer.answer || "—";
 
     line.append(questionPart, answerPart);
-    cell.append(line);
+
+    if (answer.correct === true || answer.correct === false) {
+      const mark = document.createElement("span");
+      mark.className =
+        "results__mark " +
+        (answer.correct ? "results__mark--ok" : "results__mark--bad");
+      mark.textContent = answer.correct ? " ✓" : " ✗";
+      mark.title = answer.correct ? "Верный ответ" : "Неверный ответ";
+      mark.setAttribute("aria-label", answer.correct ? "верно" : "неверно");
+      line.append(mark);
+    }
+
+    container.append(line);
+  });
+}
+
+function buildAttemptAnswersCell(answers) {
+  const cell = document.createElement("td");
+  cell.className = "results__answers";
+  appendAnswerLines(cell, answers);
+  return cell;
+}
+
+function renderAnalyticsParams(report) {
+  analyticsParams.replaceChildren();
+  if (!report) return;
+
+  const items = [
+    ["Вопросов", String(report.test.questionCount)],
+    ["Баллы", report.test.pointsText],
+    ["Время на выполнение", report.test.timeLimitText],
+    ["Попыток на студента", report.test.attemptsLimitText]
+  ];
+
+  items.forEach(([label, value]) => {
+    const item = document.createElement("span");
+    item.className = "analytics-param";
+
+    const labelEl = document.createElement("span");
+    labelEl.className = "analytics-param__label";
+    labelEl.textContent = label + ": ";
+
+    const valueEl = document.createElement("strong");
+    valueEl.className = "analytics-param__value";
+    valueEl.textContent = value;
+
+    item.append(labelEl, valueEl);
+    analyticsParams.append(item);
+  });
+}
+
+function renderPrintTrend(report) {
+  printTrend.replaceChildren();
+  if (!report) return;
+
+  const heading = document.createElement("h2");
+  heading.className = "analytics__heading print-details__heading";
+  heading.textContent = "Динамика по прохождениям";
+  printTrend.append(heading);
+
+  const trend = Array.isArray(report.trend) ? report.trend : [];
+  if (!trend.length) {
+    const note = document.createElement("p");
+    note.className = "print-details__note";
+    note.textContent =
+      "Нет оценённых прохождений — данные динамики появятся после первых оценённых результатов.";
+    printTrend.append(note);
+    return;
+  }
+
+  const table = document.createElement("table");
+  table.className = "results__table print-trend__table";
+
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  ["Дата", "Студент", "Баллы", "Результат, %", "Уровень"].forEach((label) => {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = label;
+    headRow.append(th);
+  });
+  thead.append(headRow);
+
+  const tbody = document.createElement("tbody");
+  trend.forEach((point) => {
+    const row = document.createElement("tr");
+    [point.dateText, point.name, point.scoreText, point.percentText, point.level].forEach(
+      (value) => {
+        const td = document.createElement("td");
+        td.textContent = value || "—";
+        row.append(td);
+      }
+    );
+    tbody.append(row);
   });
 
-  return cell;
+  table.append(thead, tbody);
+  printTrend.append(table);
+}
+
+function renderPrintDetails(report) {
+  printDetails.replaceChildren();
+  if (!report || !report.students.length) return;
+
+  const heading = document.createElement("h2");
+  heading.className = "analytics__heading print-details__heading";
+  heading.textContent = "Ответы студентов";
+  printDetails.append(heading);
+
+  report.students.forEach((student) => {
+    const section = document.createElement("section");
+    section.className = "print-student";
+
+    const title = document.createElement("div");
+    title.className = "print-student__title";
+    const name = document.createElement("strong");
+    name.textContent = `Студент: ${student.name}`;
+    const meta = document.createElement("span");
+    meta.textContent =
+      `Попыток: ${student.attempts}` +
+      ` · Средний балл: ${student.averageText}` +
+      ` · Лучший результат: ${student.bestText}`;
+    title.append(name, meta);
+
+    const table = document.createElement("table");
+    table.className = "results__table print-student__table";
+
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    ["Попытка", "Дата", "Результат", "Процент", "Уровень", "Ответы"].forEach(
+      (label) => {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = label;
+        headRow.append(th);
+      }
+    );
+    thead.append(headRow);
+
+    const tbody = document.createElement("tbody");
+    student.details.forEach((attempt) => {
+      const row = document.createElement("tr");
+
+      const numberCell = document.createElement("td");
+      numberCell.textContent = `Попытка ${attempt.number}`;
+
+      const dateCell = document.createElement("td");
+      dateCell.textContent = attempt.dateText;
+
+      const scoreCell = document.createElement("td");
+      scoreCell.textContent = attempt.scoreText;
+
+      const percentCell = document.createElement("td");
+      percentCell.textContent = attempt.percentText;
+
+      const levelCell = document.createElement("td");
+      levelCell.textContent = attempt.level;
+
+      const answersCell = buildAttemptAnswersCell(attempt.answers);
+
+      row.append(
+        numberCell,
+        dateCell,
+        scoreCell,
+        percentCell,
+        levelCell,
+        answersCell
+      );
+      tbody.append(row);
+    });
+
+    table.append(thead, tbody);
+    section.append(title, table);
+    printDetails.append(section);
+  });
 }
 
 // ---- Экспорт аналитики ----
@@ -1380,11 +1535,104 @@ function bandIndexForRatio(ratio) {
   return DISTRIBUTION_BANDS.findIndex((band) => ratio >= band.min);
 }
 
-// Модель отчёта — снимок уже посчитанной аналитики для Excel, Google Таблиц
-// и печатной версии (PDF). Ничего не пересчитывает заново при экспорте.
+function normalizeAnswerText(value) {
+  return String(value == null ? "" : value)
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function isTextAnswerCorrect(question, answer) {
+  const expected = normalizeAnswerText(question.correctText);
+  return expected !== "" && normalizeAnswerText(answer) === expected;
+}
+
+function sameAnswerSelection(first, second) {
+  const a = Array.isArray(first) ? first : [];
+  const b = Array.isArray(second) ? second : [];
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+}
+
+// Ответ студента на конкретный вопрос. Новые прохождения хранят полный
+// снимок ответов в attempt.answers; для старых записей остаётся только
+// textAnswers, поэтому ответы на вопросы с выбором будут «—».
+function buildQuestionAnswer(attempt, question, index, info) {
+  const type = question.type === "text" ? "text" : "choice";
+  const saved = Array.isArray(attempt.answers)
+    ? attempt.answers.find((item) => item && item.index === index) || null
+    : null;
+
+  let recorded = false;
+  let answer = "";
+  let selected = null;
+  let correct = null;
+
+  if (saved) {
+    recorded = true;
+    answer = typeof saved.answer === "string" ? saved.answer.trim() : "";
+
+    if (type === "choice" && Array.isArray(saved.selected)) {
+      const optionCount = Array.isArray(question.options) ? question.options.length : 0;
+      selected = saved.selected
+        .map((value) => Number(value))
+        .filter(
+          (value) => Number.isInteger(value) && value >= 0 && value < optionCount
+        )
+        .sort((a, b) => a - b);
+    }
+
+    if (info.graded) {
+      if (typeof saved.correct === "boolean") {
+        correct = saved.correct;
+      } else if (type === "choice" && selected) {
+        correct = sameAnswerSelection(selected, question.correct || []);
+      } else if (type === "text") {
+        correct = isTextAnswerCorrect(question, answer);
+      }
+    }
+  } else if (type === "text") {
+    const savedText = Array.isArray(attempt.textAnswers)
+      ? attempt.textAnswers.find((item) => item && item.index === index) || null
+      : null;
+    if (savedText) {
+      recorded = true;
+      answer = typeof savedText.answer === "string" ? savedText.answer.trim() : "";
+      if (info.graded) correct = isTextAnswerCorrect(question, answer);
+    }
+  }
+
+  if (type === "choice" && selected && !answer) {
+    answer = selected
+      .map((optionIndex) => (question.options || [])[optionIndex])
+      .filter((option) => String(option == null ? "" : option).trim() !== "")
+      .join("; ");
+  }
+
+  return {
+    index,
+    number: index + 1,
+    type,
+    question: question.text || "Вопрос " + (index + 1),
+    answer,
+    correct: info.graded ? correct : null,
+    recorded
+  };
+}
+
+// Модель отчёта — единый снимок аналитики для страницы, PDF, Excel
+// и Google Таблиц. Все экспорты строятся из него и показывают одни и те же
+// разделы: показатели, параметры, распределение, динамику, студентов
+// с подробными ответами и все прохождения.
 function buildAnalyticsReport(test, attempts) {
-  const graded = attempts.filter((attempt) => attemptRatio(attempt) !== null);
-  const students = sortStudents(buildStudentStats(attempts));
+  const orderedAttempts = attempts
+    .slice()
+    .sort((a, b) => (b.date || 0) - (a.date || 0));
+  const graded = orderedAttempts.filter((attempt) => attemptRatio(attempt) !== null);
+  const students = sortStudents(buildStudentStats(orderedAttempts));
   const ratios = graded.map(attemptRatio);
   const average = ratios.length
     ? ratios.reduce((sum, ratio) => sum + ratio, 0) / ratios.length
@@ -1394,7 +1642,9 @@ function buildAnalyticsReport(test, attempts) {
     best === null
       ? null
       : graded.find((attempt) => attemptRatio(attempt) === best) || null;
-  const repeatStudents = students.filter((student) => student.attempts.length > 1).length;
+  const repeatStudents = students.filter(
+    (student) => student.attempts.length > 1
+  ).length;
   const points = TestsStore.getPointsInfo(test);
   const counts = DISTRIBUTION_BANDS.map(() => 0);
 
@@ -1403,9 +1653,16 @@ function buildAnalyticsReport(test, attempts) {
     if (bandIndex !== -1) counts[bandIndex] += 1;
   });
 
-  const textQuestions = test.questions
-    .map((question, index) => ({ question, index }))
-    .filter((item) => item.question.type === "text");
+  const questions = (Array.isArray(test.questions) ? test.questions : []).map(
+    (question, index) => ({
+      index,
+      number: index + 1,
+      type: question.type === "text" ? "text" : "choice",
+      text: question.text || "Вопрос " + (index + 1),
+      graded: TestsStore.isQuestionGraded(question),
+      points: TestsStore.getQuestionPoints(question)
+    })
+  );
 
   const rawAverage = averageRawValue(graded);
   const averageRaw =
@@ -1413,17 +1670,67 @@ function buildAnalyticsReport(test, attempts) {
       ? "нет оценённых прохождений"
       : rawAverage || "по процентам выполнения";
 
+  const attemptReports = orderedAttempts.map((attempt) => {
+    const ratio = attemptRatio(attempt);
+    const bandIndex = bandIndexForRatio(ratio);
+
+    return {
+      name: displayStudentName(attempt.name),
+      studentKey: normalizeStudentKey(attempt.name),
+      score: attempt.score,
+      total: attempt.total,
+      scoring: attempt.scoring === "points" ? "points" : "correct",
+      ratio,
+      percentText: formatPercent(ratio),
+      scoreText: attemptScoreText(attempt),
+      level:
+        ratio === null
+          ? "Без оценки"
+          : DISTRIBUTION_BANDS[Math.max(0, bandIndex)].label,
+      date: attempt.date,
+      dateText: formatDate(attempt.date),
+      answers: (test.questions || []).map((question, index) =>
+        buildQuestionAnswer(attempt, question, index, questions[index])
+      )
+    };
+  });
+
+  const reportByAttempt = new Map();
+  orderedAttempts.forEach((attempt, index) => {
+    reportByAttempt.set(attempt, attemptReports[index]);
+  });
+
+  const trend = graded
+    .slice()
+    .sort((a, b) => (a.date || 0) - (b.date || 0))
+    .map((attempt, index) => {
+      const info = reportByAttempt.get(attempt);
+      return {
+        number: index + 1,
+        name: info.name,
+        date: info.date,
+        dateText: info.dateText,
+        ratio: info.ratio,
+        percentText: info.percentText,
+        scoreText: info.scoreText,
+        level: info.level
+      };
+    });
+
   return {
     generatedAt: Date.now(),
     test: {
       id: test.id,
       title: displayTitle(test),
-      questionCount: test.questions.length,
+      questionCount: (test.questions || []).length,
       pointsEnabled: points.enabled,
       maxPoints: points.maxPoints,
       pointsText: points.enabled
         ? TestsStore.formatPoints(points.maxPoints)
         : "По правильным ответам",
+      pointsNote: points.enabled
+        ? "Максимум за тест: " + points.maxPoints
+        : "Баллы не начисляются",
       timeLimit: test.timeLimit,
       timeLimitText: timeLimitLabel(test.timeLimit),
       attemptsLimit: test.attempts,
@@ -1431,7 +1738,7 @@ function buildAnalyticsReport(test, attempts) {
         test.attempts > 0 ? attemptLimitLabel(test.attempts) : "Без ограничения"
     },
     summary: {
-      attempts: attempts.length,
+      attempts: orderedAttempts.length,
       graded: graded.length,
       students: students.length,
       repeatStudents,
@@ -1450,18 +1757,35 @@ function buildAnalyticsReport(test, attempts) {
       return {
         label: band.label,
         range: band.range,
+        color: band.color,
         count,
         percent,
         percentText:
           percent === null ? "—" : Math.round(percent * 100) + "%"
       };
     }),
-    textQuestions: textQuestions.map((item) => ({
-      index: item.index,
-      text: item.question.text
-    })),
+    questions,
+    trend,
     students: students.map((student) => {
       const lastRatio = attemptRatio(student.last);
+      const details = student.attempts
+        .map((attempt) => reportByAttempt.get(attempt))
+        .filter(Boolean)
+        .slice()
+        .sort((a, b) => (a.date || 0) - (b.date || 0))
+        .map((info, index) => ({
+          number: index + 1,
+          date: info.date,
+          dateText: info.dateText,
+          score: info.score,
+          total: info.total,
+          scoreText: info.scoreText,
+          ratio: info.ratio,
+          percentText: info.percentText,
+          level: info.level,
+          answers: info.answers
+        }));
+
       return {
         name: student.name,
         attempts: student.attempts.length,
@@ -1477,44 +1801,11 @@ function buildAnalyticsReport(test, attempts) {
         lastRatio,
         lastPercentText: formatPercent(lastRatio),
         lastDate: student.last.date,
-        lastDateText: formatDate(student.last.date)
+        lastDateText: formatDate(student.last.date),
+        details
       };
     }),
-    attempts: attempts.map((attempt) => {
-      const ratio = attemptRatio(attempt);
-      const bandIndex = bandIndexForRatio(ratio);
-      const saved = Array.isArray(attempt.textAnswers) ? attempt.textAnswers : [];
-
-      return {
-        name: displayStudentName(attempt.name),
-        score: attempt.score,
-        total: attempt.total,
-        scoring: attempt.scoring === "points" ? "points" : "correct",
-        ratio,
-        percentText: formatPercent(ratio),
-        scoreText: attemptScoreText(attempt),
-        level:
-          ratio === null
-            ? "Без оценки"
-            : DISTRIBUTION_BANDS[Math.max(0, bandIndex)].label,
-        date: attempt.date,
-        dateText: formatDate(attempt.date),
-        answers: textQuestions.map((item) => {
-          const found = saved.find(
-            (entry) => entry && entry.index === item.index
-          );
-          const answer =
-            found && typeof found.answer === "string" && found.answer.trim()
-              ? found.answer.trim()
-              : "—";
-          return {
-            index: item.index,
-            question: item.question.text,
-            answer
-          };
-        })
-      };
-    })
+    attempts: attemptReports
   };
 }
 
@@ -1551,7 +1842,10 @@ function handleExportExcel() {
 
   try {
     window.AnalyticsExport.downloadExcel(report);
-    showExportStatus("Файл Excel сформирован — проверьте загрузки.", "success");
+    showExportStatus(
+      "Excel-файл с диаграммами и отчётом по студентам скачан — проверьте загрузки.",
+      "success"
+    );
   } catch (error) {
     showExportStatus("Не удалось сформировать файл Excel.", "error");
   }
@@ -1590,18 +1884,18 @@ function handleExportSheets(event) {
     return;
   }
 
-  // Ссылка открывает новую таблицу в новой вкладке (обычный <a target="_blank">),
-  // а мы параллельно кладём тот же отчёт в буфер обмена для вставки (Ctrl+V).
-  const tsv = window.AnalyticsExport.buildTsv(report);
-  window.AnalyticsExport.copyText(tsv).then((copied) => {
+  // Копируем отчёт в буфер синхронно, пока активен жест пользователя:
+  // сразу после обработчика ссылка откроет новую Google Таблицу.
+  const copyResult = window.AnalyticsExport.copyReport(report);
+  Promise.resolve(copyResult).then((copied) => {
     if (copied) {
       showExportStatus(
-        "Отчёт скопирован. Вставьте данные в Google Таблицы (Ctrl+V / ⌘V).",
+        "Отчёт с диаграммами скопирован. В Google Таблице нажмите Ctrl+V (⌘V), чтобы вставить данные и графики.",
         "success"
       );
     } else {
       showExportStatus(
-        "Не удалось скопировать данные. Скачайте Excel или скопируйте таблицы вручную.",
+        "Не удалось скопировать отчёт. Скачайте Excel или вставьте данные в Google Таблицы вручную.",
         "error"
       );
     }

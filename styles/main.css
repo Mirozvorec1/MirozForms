@@ -1073,6 +1073,43 @@ a.btn {
   color: var(--danger);
 }
 
+.analytics-toolbar__hint {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.analytics-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0 0 18px;
+}
+
+.analytics-param {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.analytics-param__label {
+  color: var(--text-soft);
+}
+
+.analytics-param__value {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .analytics__section-head {
   display: flex;
   flex-wrap: wrap;
@@ -1131,7 +1168,7 @@ a.btn {
 
 .charts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
   gap: 16px;
   margin-bottom: 4px;
 }
@@ -1434,6 +1471,27 @@ a.btn {
 .results__answer-value {
   font-weight: 600;
   word-break: break-word;
+}
+
+.results__answer--correct .results__answer-value {
+  color: #1f7a4d;
+}
+
+.results__answer--wrong .results__answer-value {
+  color: #b42318;
+}
+
+.results__mark {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.results__mark--ok {
+  color: #1f7a4d;
+}
+
+.results__mark--bad {
+  color: #b42318;
 }
 
 /* ---------- Модальные окна ---------- */
@@ -3034,5 +3092,130 @@ a.btn {
   .results__sub,
   .results__answer {
     font-size: 9px;
+  }
+
+  .analytics-params {
+    gap: 4px;
+    margin: 0 0 8px;
+  }
+
+  .analytics-param {
+    padding: 2px 8px;
+    font-size: 9.5px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-details__heading {
+    margin: 16px 0 8px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .print-details__note {
+    margin: 0 0 10px;
+    color: #555;
+    font-size: 10px;
+  }
+
+  .print-trend__table,
+  .print-student__table {
+    width: 100%;
+    table-layout: fixed;
+  }
+
+  .print-trend__table th:nth-child(1),
+  .print-trend__table td:nth-child(1) {
+    width: 17%;
+  }
+
+  .print-trend__table th:nth-child(2),
+  .print-trend__table td:nth-child(2) {
+    width: 25%;
+  }
+
+  .print-trend__table th:nth-child(3),
+  .print-trend__table td:nth-child(3) {
+    width: 18%;
+  }
+
+  .print-trend__table th:nth-child(4),
+  .print-trend__table td:nth-child(4) {
+    width: 13%;
+  }
+
+  .print-trend__table th:nth-child(5),
+  .print-trend__table td:nth-child(5) {
+    width: 27%;
+  }
+
+  .print-student {
+    margin: 0 0 14px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-student__title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-bottom: 0;
+    border-radius: 6px 6px 0 0;
+    background: var(--bg-soft);
+    break-after: avoid;
+    page-break-after: avoid;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-student__title strong {
+    font-size: 11px;
+  }
+
+  .print-student__title span {
+    color: #555;
+    font-size: 9.5px;
+  }
+
+  .print-student__table th:nth-child(1),
+  .print-student__table td:nth-child(1) {
+    width: 12%;
+  }
+
+  .print-student__table th:nth-child(2),
+  .print-student__table td:nth-child(2) {
+    width: 16%;
+  }
+
+  .print-student__table th:nth-child(3),
+  .print-student__table td:nth-child(3) {
+    width: 15%;
+  }
+
+  .print-student__table th:nth-child(4),
+  .print-student__table td:nth-child(4) {
+    width: 8%;
+  }
+
+  .print-student__table th:nth-child(5),
+  .print-student__table td:nth-child(5) {
+    width: 13%;
+  }
+
+  .print-student__table th:nth-child(6),
+  .print-student__table td:nth-child(6) {
+    width: 36%;
+  }
+
+  .print-student__table .results__answers {
+    min-width: 0;
+  }
+
+  .print-student__table .results__answer {
+    line-height: 1.35;
   }
 }

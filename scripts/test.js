@@ -445,6 +445,50 @@
         answer: typeof item.answer === "string" ? item.answer : ""
       }));
 
+    // Полный снимок ответов на все вопросы — для отчёта по каждому студенту
+    // в Excel, Google Таблицах и печатной версии. Правильность сохраняем
+    // на момент прохождения, чтобы отчёт не менялся при редактировании теста.
+    const questionResults = test.questions.map((question, index) => {
+      const graded = isGradedQuestion(question);
+      const raw = answers[index];
+
+      if (question.type === "text") {
+        const value = typeof raw === "string" ? raw.trim() : "";
+        return {
+          index,
+          type: "text",
+          question: question.text,
+          answer: value,
+          correct: graded ? isAnswerCorrect(question, value) : null
+        };
+      }
+
+      const options = Array.isArray(question.options) ? question.options : [];
+      const selected = (Array.isArray(raw) ? raw : [])
+        .filter((optionIndex) => {
+          return (
+            Number.isInteger(optionIndex) &&
+            optionIndex >= 0 &&
+            optionIndex < options.length
+          );
+        })
+        .slice()
+        .sort((a, b) => a - b);
+      const answer = selected
+        .map((optionIndex) => options[optionIndex])
+        .filter((option) => String(option == null ? "" : option).trim() !== "")
+        .join("; ");
+
+      return {
+        index,
+        type: "choice",
+        question: question.text,
+        selected,
+        answer,
+        correct: graded ? isAnswerCorrect(question, selected) : null
+      };
+    });
+
     // Даже при автоматическом завершении по таймеру не превышаем лимит попыток.
     const attemptsExhausted =
       test.attempts > 0 && countAttempts(test.id, name) >= test.attempts;
@@ -462,7 +506,8 @@
         total,
         scoring: pointsMode ? "points" : "correct",
         date: Date.now(),
-        textAnswers
+        textAnswers,
+        answers: questionResults
       });
 
       if (name && name !== "Без имени") saveName(name);

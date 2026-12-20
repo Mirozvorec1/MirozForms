@@ -137,7 +137,7 @@
                 </svg>
                 <span>PDF</span>
               </button>
-              <a class="btn btn--ghost export-btn" id="exportSheets" href="https://docs.google.com/spreadsheets/create" target="_blank" rel="noopener noreferrer" title="Скопировать отчёт и открыть Google Таблицы (нужен интернет)">
+              <a class="btn btn--ghost export-btn" id="exportSheets" href="https://docs.google.com/spreadsheets/create" target="_blank" rel="noopener noreferrer" title="Скопировать отчёт и открыть Google Таблицы (нужен интернет; вставка — Ctrl+V / ⌘V)" aria-describedby="exportSheetsHint">
                 <svg class="export-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M14 4h6v6"/>
                   <path d="M20 4 10 14"/>
@@ -147,7 +147,12 @@
               </a>
             </div>
             <span class="analytics-toolbar__status" id="exportStatus" role="status" aria-live="polite"></span>
+            <p class="analytics-toolbar__hint" id="exportSheetsHint">
+              Google Таблицы: при нажатии отчёт копируется в буфер обмена — в новой таблице нажмите Ctrl+V (⌘V). Нужен интернет.
+            </p>
           </div>
+
+          <div class="analytics-params" id="analyticsParams" hidden></div>
 
           <h2 class="analytics__heading">Результаты по тесту</h2>
 
@@ -209,6 +214,8 @@
             </section>
           </div>
 
+          <div class="print-only" id="printTrend"></div>
+
           <div class="analytics__section-head">
             <h2 class="analytics__heading">По студентам</h2>
             <span class="analytics__hint" id="studentsSummary"></span>
@@ -238,13 +245,15 @@
                 <tr>
                   <th scope="col">Имя</th>
                   <th scope="col">Результат</th>
-                  <th scope="col" id="resultsAnswersHead" hidden>Ответы</th>
+                  <th scope="col" id="resultsAnswersHead">Ответы</th>
                   <th scope="col">Дата</th>
                 </tr>
               </thead>
               <tbody id="resultsBody"></tbody>
             </table>
           </div>
+
+          <div class="print-only" id="printDetails"></div>
         </div>
 
         <div class="empty" id="resultsEmpty" hidden>

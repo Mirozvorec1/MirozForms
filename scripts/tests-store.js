@@ -253,6 +253,66 @@
     }
   }
 
+  function demoNormalizeText(value) {
+    return String(value == null ? "" : value).trim().toLowerCase().replace(/\s+/g, " ");
+  }
+
+  function demoIsTextCorrect(question, answer) {
+    const expected = demoNormalizeText(question.correctText);
+    return expected !== "" && demoNormalizeText(answer) === expected;
+  }
+
+  function demoWrongSelection(question) {
+    const options = Array.isArray(question.options) ? question.options : [];
+    const correct = Array.isArray(question.correct) ? question.correct : [];
+    for (let i = 0; i < options.length; i += 1) {
+      if (correct.indexOf(i) === -1) return [i];
+    }
+    return [];
+  }
+
+  // Подбираем правильные/неправильные ответы на вопросы с выбором так,
+  // чтобы сумма баллов совпала с сохранённым результатом демо-прохождения.
+  function demoChoicePlan(test, spec, textValues) {
+    const pointsMode = getPointsInfo(test).enabled;
+    const choice = [];
+    let textScore = 0;
+
+    test.questions.forEach((question, index) => {
+      if (question.type === "text") {
+        if (isQuestionGraded(question) && demoIsTextCorrect(question, textValues[index])) {
+          textScore += pointsMode ? getQuestionPoints(question) : 1;
+        }
+        return;
+      }
+      const worth = pointsMode ? getQuestionPoints(question) : 1;
+      if (worth > 0) choice.push({ index, worth });
+    });
+
+    const target = Math.max(0, (Number(spec.score) || 0) - textScore);
+    let bestMask = 0;
+    let bestDiff = Infinity;
+    const combos = 1 << choice.length;
+    for (let mask = 0; mask < combos; mask += 1) {
+      let sum = 0;
+      for (let bit = 0; bit < choice.length; bit += 1) {
+        if (mask & (1 << bit)) sum += choice[bit].worth;
+      }
+      const diff = Math.abs(sum - target);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestMask = mask;
+        if (diff === 0) break;
+      }
+    }
+
+    const correctChoices = {};
+    choice.forEach((item, bit) => {
+      if (bestMask & (1 << bit)) correctChoices[item.index] = true;
+    });
+    return correctChoices;
+  }
+
   function buildDemoResults(demoTests) {
     const byId = {};
     demoTests.forEach((test) => {
@@ -261,17 +321,62 @@
 
     return DEMO_ATTEMPTS.filter((spec) => spec && byId[spec.testId]).map((spec) => {
       const test = byId[spec.testId];
+      const pointsMode = getPointsInfo(test).enabled;
+      const textValues = {};
       const textAnswers = [];
 
       test.questions.forEach((question, index) => {
         if (question.type !== "text") return;
         const hasAnswer =
           spec.text && Object.prototype.hasOwnProperty.call(spec.text, index);
+        const answer = hasAnswer ? String(spec.text[index]) : "";
+        textValues[index] = answer;
         textAnswers.push({
           index,
           question: question.text,
-          answer: hasAnswer ? String(spec.text[index]) : ""
+          answer
         });
+      });
+
+      const correctChoices = demoChoicePlan(test, spec, textValues);
+      const answers = test.questions.map((question, index) => {
+        if (question.type === "text") {
+          const answer = textValues[index] || "";
+          return {
+            index,
+            type: "text",
+            question: question.text,
+            answer,
+            correct: isQuestionGraded(question)
+              ? demoIsTextCorrect(question, answer)
+              : null
+          };
+        }
+
+        const options = Array.isArray(question.options) ? question.options : [];
+        const graded = isQuestionGraded(question);
+        const worthScored = pointsMode ? getQuestionPoints(question) > 0 : true;
+        // Вопросы с выбором без баллов не влияют на итог: отмечаем их
+        // правильными у половины прохождений, чтобы отчёт выглядел живым.
+        const correct = graded
+          ? worthScored
+            ? Boolean(correctChoices[index])
+            : (Number(spec.hoursAgo) || 0) % 2 === 0
+          : null;
+        const selected = correct
+          ? (Array.isArray(question.correct) ? question.correct.slice() : [])
+          : demoWrongSelection(question);
+        return {
+          index,
+          type: "choice",
+          question: question.text,
+          selected,
+          answer: selected
+            .map((optionIndex) => options[optionIndex])
+            .filter((option) => String(option == null ? "" : option).trim() !== "")
+            .join("; "),
+          correct
+        };
       });
 
       return {
@@ -281,7 +386,8 @@
         total: spec.total,
         scoring: spec.scoring,
         date: Date.now() - spec.hoursAgo * 60 * 60 * 1000,
-        textAnswers
+        textAnswers,
+        answers
       };
     });
   }
