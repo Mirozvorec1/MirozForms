@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Miroz — прохождение онлайн-теста.">
+  <!-- Адрес конкретного теста — /test.html/<id>. Из-за вложенного пути относительные
+       ссылки на CSS/JS/иконку считались бы от /test.html/, поэтому по http(s)
+       подставляем <base> с каталогом, где лежит test.html. По file:// id берётся
+       из ?id=..., и базовый адрес не нужен. -->
+  <script>
+    (function () {
+      var marker = "/test.html/";
+      var path = location.pathname;
+      var index = path.indexOf(marker);
+      if (/^https?:$/.test(location.protocol) && index !== -1) {
+        document.write('<base href="' + path.slice(0, index + 1) + '">');
+      }
+    })();
+  </script>
+  <title>Тест — Miroz</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="styles/main.css">
+  <script src="scripts/demo-data.js" defer></script>
+  <script src="scripts/tests-store.js" defer></script>
+  <script src="scripts/test.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar__brand">
+        <img class="logo" src="icon.png" alt="" width="26" height="26">
+        <span class="logo-text">Miroz</span>
+      </div>
+
+      <div class="topbar__actions">
+        <a class="btn btn--ghost" href="index.html">← К тестам</a>
+      </div>
+    </header>
+
+    <main class="page">
+      <!-- Прохождение теста -->
+      <section class="screen view" id="testScreen" hidden aria-labelledby="testTitle">
+        <div class="view__head test-head">
+          <div>
+            <p class="view-kicker">Тест</p>
+            <h1 class="view-title" id="testTitle" tabindex="-1"></h1>
+            <p class="view-meta" id="testMeta"></p>
+          </div>
+          <div class="test-timer" id="testTimer" hidden>
+            <span class="test-timer__label">Осталось</span>
+            <span class="test-timer__value" id="testTimerValue">00:00</span>
+          </div>
+        </div>
+
+        <form class="test-form" id="testForm" novalidate>
+          <label class="field">
+            <span class="field__label">Ваше имя <span class="req" aria-hidden="true">*</span></span>
+            <input class="field__input" id="studentName" name="studentName" type="text" autocomplete="name" placeholder="Иван Петров" maxlength="40">
+            <span class="field__error" id="nameError" aria-live="polite"></span>
+            <span class="field__hint" id="attemptsHint"></span>
+          </label>
+
+          <div class="questions" id="questions"></div>
+
+          <p class="field__error form-error" id="testError" aria-live="polite" hidden></p>
+          <button class="btn btn--primary" type="submit">Завершить тест</button>
+        </form>
+      </section>
+
+      <!-- Итог теста -->
+      <section class="screen finish-screen" id="finishScreen" hidden aria-labelledby="finishTitle">
+        <div class="finish">
+          <p class="view-kicker">Тест завершён</p>
+          <h1 class="finish__title" id="finishTitle" tabindex="-1"></h1>
+          <p class="finish__score" id="finishScore"></p>
+          <p class="finish__label" id="finishLabel">правильных ответов</p>
+          <p class="finish__note" id="finishNote" hidden></p>
+          <a class="btn btn--primary" href="index.html">К тестам</a>
+        </div>
+      </section>
+
+      <!-- Тест не найден / ещё черновик -->
+      <section class="screen view" id="notFoundScreen" hidden aria-labelledby="notFoundTitle">
+        <p class="view-kicker" id="notFoundKicker">Ошибка</p>
+        <h1 class="view-title" id="notFoundTitle" tabindex="-1">Тест не найден</h1>
+        <p class="view-meta" id="notFoundText"></p>
+        <p><a class="btn btn--primary not-found__btn" href="index.html">К тестам</a></p>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

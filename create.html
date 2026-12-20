@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Miroz — создание форм.">
+  <title>Создание — Miroz</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="styles/main.css">
+  <script src="scripts/demo-data.js" defer></script>
+  <script src="scripts/tests-store.js" defer></script>
+  <script src="scripts/create.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar__brand">
+        <img class="logo" src="icon.png" alt="" width="26" height="26">
+        <span class="logo-text">Miroz</span>
+      </div>
+
+      <div class="topbar__actions">
+        <a class="btn btn--ghost" href="index.html">← На главную</a>
+      </div>
+    </header>
+
+    <main class="page">
+      <!-- Редактор формы: create.html — новая форма, create.html?id=<id> — существующая -->
+      <section class="screen view editor" id="editorScreen" aria-labelledby="editorTitle">
+        <div class="view__head editor__top">
+          <div class="editor__title-wrap">
+            <h1 class="view-title editor__title" id="editorTitle" tabindex="-1">Создание</h1>
+          </div>
+          <div class="editor__head-actions">
+            <button class="btn btn--ghost editor__delete" id="deleteTest" type="button" hidden>Удалить</button>
+            <button class="btn btn--ghost" id="saveDraft" type="button">Сохранить черновик</button>
+            <button class="btn btn--primary" id="saveTest" type="button">Опубликовать</button>
+          </div>
+          <p class="field__error editor__error" id="editorError" aria-live="polite" hidden></p>
+          <p class="editor__saved" id="editorSaved" aria-live="polite" hidden>Сохранено ✓</p>
+        </div>
+
+        <div class="editor-layout">
+          <form class="editor-main test-form editor__form" id="editorForm" novalidate>
+            <label class="field field--wide editor__title-field">
+              <span class="field__label">Название <span class="req" aria-hidden="true">*</span></span>
+              <input class="field__input" id="testTitle" type="text" placeholder="Например: Анкета участника" maxlength="80" autocomplete="off">
+            </label>
+
+            <div class="questions" id="editorQuestions"></div>
+
+            <div class="editor__add-row">
+              <button class="btn btn--ghost editor__add" id="addQuestion" type="button">+ Вопрос с вариантами</button>
+              <button class="btn btn--ghost editor__add" id="addTextQuestion" type="button">+ Текстовый ввод</button>
+            </div>
+          </form>
+
+          <aside class="editor-sidebar" aria-label="Настройки">
+            <section class="side-card">
+              <h2 class="side-card__title">Настройки</h2>
+
+              <div class="field side-field">
+                <div class="field__label-row">
+                  <span class="field__label" id="testTimeLabel">Время на выполнение</span>
+                  <span class="info-dot">
+                    <button class="info-dot__btn" type="button" aria-label="Подробнее о времени" aria-describedby="infoTime" aria-expanded="false">i</button>
+                    <span class="info-dot__pop" id="infoTime" role="tooltip">00:00 — без ограничения. Впишите часы и минуты или прокрутите колёсиком мыши. Когда время выйдет, заполнение завершится автоматически.</span>
+                  </span>
+                </div>
+                <div class="time-picker" role="group" aria-labelledby="testTimeLabel">
+                  <label class="time-picker__part">
+                    <input class="field__input time-picker__input" id="testHours" type="number" min="0" max="99" step="1" inputmode="numeric" placeholder="00" autocomplete="off" aria-label="Часы" title="Часы: впишите число или прокрутите колёсиком">
+                    <span class="time-picker__suffix" aria-hidden="true">ч</span>
+                  </label>
+                  <span class="time-picker__sep" aria-hidden="true">:</span>
+                  <label class="time-picker__part">
+                    <input class="field__input time-picker__input" id="testMinutes" type="number" min="0" max="59" step="1" inputmode="numeric" placeholder="00" autocomplete="off" aria-label="Минуты" title="Минуты: впишите число или прокрутите колёсиком">
+                    <span class="time-picker__suffix" aria-hidden="true">мин</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field side-field">
+                <div class="field__label-row">
+                  <label class="field__label" for="testAttempts">Количество попыток</label>
+                  <span class="info-dot">
+                    <button class="info-dot__btn" type="button" aria-label="Подробнее о количестве попыток" aria-describedby="infoAttempts" aria-expanded="false">i</button>
+                    <span class="info-dot__pop" id="infoAttempts" role="tooltip">0 или пустое поле — без ограничения. Лимит считается отдельно для каждого имени участника.</span>
+                  </span>
+                </div>
+                <span class="input-suffix">
+                  <input class="field__input" id="testAttempts" type="number" min="0" max="999" step="1" inputmode="numeric" placeholder="Без ограничения" autocomplete="off">
+                  <span class="input-suffix__text">раз</span>
+                </span>
+              </div>
+            </section>
+
+            <section class="side-card">
+              <h2 class="side-card__title">Вопросы <span class="side-card__count" id="questionsCount">0</span></h2>
+              <div class="q-nav" id="questionNav" aria-label="Переход к вопросу"></div>
+            </section>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
