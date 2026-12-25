@@ -228,6 +228,22 @@ function init() {
     if (event.persisted) applyLocation({ focus: false });
   });
 
+  // Firestore обновил локальный кеш — перерисовываем текущий экран.
+  window.addEventListener("miroz:data-updated", () => {
+    if (!state.role) return;
+
+    if (!testsScreen.hidden) {
+      renderTests();
+      return;
+    }
+
+    if (!resultsScreen.hidden && state.resultsTestId) {
+      const testsMap = getTests();
+      const test = testsMap[state.resultsTestId];
+      if (test && !test.draft) renderResults(state.resultsTestId, testsMap);
+    }
+  });
+
   applyLocation({ focus: false });
 }
 
@@ -818,6 +834,10 @@ function deleteTest(testId) {
     localStorage.setItem(RESULTS_KEY, JSON.stringify(remaining));
   } catch (error) {
     /* Если хранилище недоступно, результаты просто останутся невидимыми. */
+  }
+
+  if (window.TestsStore && typeof TestsStore.removeResultsForTest === "function") {
+    TestsStore.removeResultsForTest(testId);
   }
 }
 
@@ -2031,6 +2051,10 @@ function formatDate(value) {
 }
 
 function readResults() {
+  if (window.TestsStore && typeof TestsStore.listResults === "function") {
+    return TestsStore.listResults();
+  }
+
   try {
     const data = JSON.parse(localStorage.getItem(RESULTS_KEY) || "[]");
     if (!Array.isArray(data)) return [];

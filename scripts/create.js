@@ -1142,6 +1142,39 @@
     });
   }
 
+  let editorWaitDone = false;
+
+  // При открытии create.html?id=<id> тест может ещё не прийти из Firestore
+  // (например, в новом браузере). Ждём первого обновления данных.
+  function startEditorFromId(id) {
+    if (TestsStore.get(id)) {
+      editorWaitDone = true;
+      openEditor(id);
+      return;
+    }
+
+    editorTitle.textContent = "Загрузка…";
+    let timerId = null;
+
+    const onUpdate = (event) => {
+      if (editorWaitDone) return;
+      if (!event || !event.detail || !event.detail.tests) return;
+      if (!TestsStore.get(id)) return;
+      editorWaitDone = true;
+      window.removeEventListener("miroz:data-updated", onUpdate);
+      if (timerId !== null) window.clearTimeout(timerId);
+      openEditor(id);
+    };
+
+    window.addEventListener("miroz:data-updated", onUpdate);
+    timerId = window.setTimeout(() => {
+      if (editorWaitDone) return;
+      editorWaitDone = true;
+      window.removeEventListener("miroz:data-updated", onUpdate);
+      goTo("index.html");
+    }, 4000);
+  }
+
   function init() {
     initInfoDots();
     saveDraftBtn.addEventListener("click", () => persist({ publish: false }));
@@ -1165,7 +1198,7 @@
       persist({ publish: isPublished });
     });
 
-    if (requestedId && requestedId !== "new") openEditor(requestedId);
+    if (requestedId && requestedId !== "new") startEditorFromId(requestedId);
     else openEditor(null);
   }
 

@@ -235,6 +235,36 @@
     }
   }
 
+  function readLocalResults() {
+    try {
+      const raw = localStorage.getItem(RESULTS_KEY);
+      if (raw === null) return [];
+      const data = JSON.parse(raw);
+      return Array.isArray(data) ? data : [];
+    } catch (error) {
+      return [];
+    }
+  }
+
+  function writeLocalResults(list) {
+    try {
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(list));
+    } catch (error) {
+      /* Если хранилище недоступно, результаты просто не сохранятся. */
+    }
+  }
+
+  function isValidResult(attempt) {
+    return Boolean(
+      attempt &&
+        typeof attempt.testId === "string" &&
+        typeof attempt.name === "string" &&
+        typeof attempt.score === "number" &&
+        typeof attempt.total === "number" &&
+        typeof attempt.date === "number"
+    );
+  }
+
   // --- Демонстрационные данные ---
   //
   // Один раз переносим статические данные из scripts/demo-data.js в
@@ -506,6 +536,176 @@
     return id;
   }
 
+  // --- Синхронизация с Firebase Firestore ---
+  //
+  // Интерфейс TestsStore остаётся синхронным: страницы читают и пишут кеш в
+  // localStorage, а Firestore обновляет этот кеш через onSnapshot и получает
+  // изменения при сохранении. Если Firebase недоступен, приложение
+  // продолжает работать только с localStorage.
+
+  const firestoreDb =
+    window.MirozFirebase && window.MirozFirebase.db ? window.MirozFirebase.db : null;
+  let firestoreSyncStarted = false;
+  let firestoreMigrationDone = false;
+
+  function firestoreAvailable() {
+    return Boolean(firestoreDb && typeof firestoreDb.collection === "function");
+  }
+
+  function firestoreError(scope, error) {
+    console.warn("MirozForms: Firestore (" + scope + ")", error);
+  }
+
+  function notifyDataUpdated(detail) {
+    try {
+      window.dispatchEvent(
+        new CustomEvent("miroz:data-updated", { detail: detail || {} })
+      );
+    } catch (error) {
+      /* CustomEvent недоступен — просто не уведомляем страницы. */
+    }
+  }
+
+  // При первом запуске с пустой базой переносим локальные тесты и результаты
+  // (включая демо-данные) в Firestore.
+  async function migrateLocalToFirestore() {
+    if (!firestoreAvailable() || firestoreMigrationDone) return;
+    firestoreMigrationDone = true;
+
+    const localTests = read();
+    const localResults = readLocalResults();
+    if (!localTests.length && !localResults.length) return;
+
+    try {
+      const batch = firestoreDb.batch();
+      const orderBase = Date.now();
+
+      localTests.forEach((test, index) => {
+        const ref = firestoreDb.collection("tests").doc(test.id);
+        batch.set(
+          ref,
+          Object.assign({}, test, {
+            order: orderBase - (localTests.length - index),
+            updatedAt: Date.now()
+          })
+        );
+      });
+
+      let resultsChanged = false;
+      const migratedResults = localResults.map((attempt) => {
+        if (!attempt || typeof attempt !== "object") return attempt;
+        if (typeof attempt.id === "string" && attempt.id) return attempt;
+        resultsChanged = true;
+        return Object.assign({}, attempt, { id: randomCode(20) });
+      });
+
+      migratedResults.forEach((attempt) => {
+        if (!attempt || typeof attempt !== "object" || !attempt.id) return;
+        const ref = firestoreDb.collection("results").doc(attempt.id);
+        batch.set(ref, attempt);
+      });
+
+      await batch.commit();
+      if (resultsChanged) writeLocalResults(migratedResults);
+    } catch (error) {
+      firestoreError("migration", error);
+      firestoreMigrationDone = false;
+    }
+  }
+
+  function subscribeFirestore() {
+    if (!firestoreAvailable()) return;
+
+    try {
+      firestoreDb.collection("tests").onSnapshot(
+        (snapshot) => {
+          const entries = [];
+          snapshot.forEach((doc) => {
+            const raw = doc.data() || {};
+            const test = normalize(Object.assign({}, raw, { id: doc.id }));
+            if (!test) return;
+            const order =
+              typeof raw.order === "number" ? raw.order : Number(raw.updatedAt) || 0;
+            entries.push({ test: test, order: order });
+          });
+
+          entries.sort((a, b) => {
+            if (a.order !== b.order) return a.order - b.order;
+            return String(a.test.id).localeCompare(String(b.test.id));
+          });
+
+          write(entries.map((entry) => entry.test));
+          notifyDataUpdated({ tests: true });
+        },
+        (error) => firestoreError("tests subscription", error)
+      );
+
+      firestoreDb.collection("results").onSnapshot(
+        (snapshot) => {
+          const results = [];
+          snapshot.forEach((doc) => {
+            const raw = doc.data() || {};
+            if (!isValidResult(raw)) return;
+            results.push(Object.assign({}, raw, { id: doc.id }));
+          });
+
+          results.sort((a, b) => (a.date || 0) - (b.date || 0));
+          writeLocalResults(results);
+          notifyDataUpdated({ results: true });
+        },
+        (error) => firestoreError("results subscription", error)
+      );
+    } catch (error) {
+      firestoreError("subscription setup", error);
+    }
+  }
+
+  async function startFirestoreSync() {
+    if (!firestoreAvailable() || firestoreSyncStarted) return;
+    firestoreSyncStarted = true;
+
+    try {
+      const probe = await firestoreDb.collection("tests").limit(1).get();
+      if (probe.empty) await migrateLocalToFirestore();
+    } catch (error) {
+      firestoreError("initial read", error);
+    }
+
+    subscribeFirestore();
+  }
+
+  function writeTestToFirestore(test, isNew) {
+    if (!firestoreAvailable()) return;
+    const ref = firestoreDb.collection("tests").doc(test.id);
+    const payload = Object.assign({}, test, { updatedAt: Date.now() });
+    if (isNew) payload.order = Date.now();
+    ref.set(payload, { merge: true }).catch((error) => firestoreError("save test", error));
+  }
+
+  function removeTestFromFirestore(id) {
+    if (!firestoreAvailable()) return;
+    firestoreDb
+      .collection("tests")
+      .doc(id)
+      .delete()
+      .catch((error) => firestoreError("delete test", error));
+  }
+
+  function deleteRemoteResults(testId) {
+    if (!firestoreAvailable()) return;
+    firestoreDb
+      .collection("results")
+      .where("testId", "==", testId)
+      .get()
+      .then((snapshot) => {
+        if (snapshot.empty) return null;
+        const batch = firestoreDb.batch();
+        snapshot.forEach((doc) => batch.delete(doc.ref));
+        return batch.commit();
+      })
+      .catch((error) => firestoreError("delete results", error));
+  }
+
   seedDemoData();
 
   window.TestsStore = {
@@ -539,6 +739,35 @@
 
     makeId,
 
+    listResults() {
+      return readLocalResults().filter(isValidResult);
+    },
+
+    // Сохранение результата прохождения (локально + Firestore).
+    addResult(attempt) {
+      const saved = Object.assign({}, attempt, { id: randomCode(20) });
+      const results = readLocalResults();
+      results.push(saved);
+      writeLocalResults(results);
+
+      if (firestoreAvailable()) {
+        firestoreDb
+          .collection("results")
+          .doc(saved.id)
+          .set(saved)
+          .catch((error) => firestoreError("save result", error));
+      }
+
+      return saved;
+    },
+
+    removeResultsForTest(testId) {
+      writeLocalResults(
+        readLocalResults().filter((attempt) => !attempt || attempt.testId !== testId)
+      );
+      deleteRemoteResults(testId);
+    },
+
     // Сохранение (создание или обновление по id).
     save(test) {
       const normalized = normalize(test);
@@ -546,15 +775,18 @@
 
       const list = read();
       const index = list.findIndex((item) => item.id === normalized.id);
-      if (index === -1) list.push(normalized);
+      const isNew = index === -1;
+      if (isNew) list.push(normalized);
       else list[index] = normalized;
 
       write(list);
+      writeTestToFirestore(normalized, isNew);
       return normalized;
     },
 
     remove(id) {
       write(read().filter((test) => test.id !== id));
+      removeTestFromFirestore(id);
     },
 
     // Пустой черновик для нового теста.
@@ -580,4 +812,6 @@
       };
     }
   };
+
+  startFirestoreSync();
 })();

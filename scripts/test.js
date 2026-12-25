@@ -38,9 +38,21 @@
   let deadline = 0;
   let finished = false;
 
+  let formBound = false;
+
   init();
 
   function init() {
+    window.addEventListener("miroz:data-updated", (event) => {
+      if (!event || !event.detail || !event.detail.tests) return;
+      if (currentTest) return;
+      openTestFromLocation();
+    });
+
+    openTestFromLocation();
+  }
+
+  function openTestFromLocation() {
     const testId = getTestIdFromLocation();
     const test = testId ? TestsStore.get(testId) : null;
 
@@ -64,6 +76,12 @@
 
     currentTest = test;
     renderTest(test);
+    bindForm();
+  }
+
+  function bindForm() {
+    if (formBound) return;
+    formBound = true;
 
     studentName.addEventListener("input", () => {
       nameError.textContent = "";
@@ -302,6 +320,10 @@
   }
 
   function readAttempts() {
+    if (window.TestsStore && typeof TestsStore.listResults === "function") {
+      return TestsStore.listResults();
+    }
+
     try {
       const data = JSON.parse(localStorage.getItem(RESULTS_KEY) || "[]");
       return Array.isArray(data) ? data : [];
@@ -579,6 +601,11 @@
   }
 
   function saveAttempt(attempt) {
+    if (window.TestsStore && typeof TestsStore.addResult === "function") {
+      TestsStore.addResult(attempt);
+      return;
+    }
+
     const results = readAttempts();
     results.push(attempt);
 

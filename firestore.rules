@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Правила Firestore для MirozForms.
+//
+// Сейчас в приложении нет авторизации («онлайн-тесты без регистрации»),
+// поэтому запись открыта всем, кто может открыть сайт. Это подходит только
+// для разработки/демо. Перед публикацией в интернет:
+//   1) включите Firebase Authentication (например, Google);
+//   2) ограничьте запись в tests результатом request.auth != null
+//      (или проверкой e-mail/кастомного claim преподавателя);
+//   3) ограничьте создание results и запретите update/delete для учеников.
+//
+// Опубликуйте эти правила в Firebase Console → Firestore Database → Rules.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /tests/{testId} {
+      allow read: if true;
+      allow write: if true;
+    }
+
+    match /results/{resultId} {
+      allow read: if true;
+      allow create: if true;
+      allow update, delete: if true;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
